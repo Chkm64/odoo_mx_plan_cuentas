@@ -1,0 +1,6 @@
+.idea
+/venv
+/documentation/Notas.txt
+**/__pycache__
+*.pyc
+*.DS_Store

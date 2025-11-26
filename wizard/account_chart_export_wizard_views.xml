@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_account_chart_export_wizard_form" model="ir.ui.view">
+        <field name="name">account.chart.export.wizard.form</field>
+        <field name="model">account.chart.export.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Exportar Plan de Cuentas SAT">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="company_id" options="{'no_create': True, 'no_create_edit': True}"/>
+                        </group>
+                        <group>
+                            <field name="period_month"/>
+                            <field name="period_year"/>
+                        </group>
+                    </group>
+                </sheet>
+                <footer>
+                    <button string="Exportar" name="action_export_sat_format" type="object" 
+                            class="btn-primary" icon="fa-download"/>
+                    <button string="Cancelar" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_account_chart_export_wizard" model="ir.actions.act_window">
+        <field name="name">Exportar Plan de Cuentas SAT</field>
+        <field name="res_model">account.chart.export.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="binding_model_id" ref="account.model_account_account"/>
+        <field name="binding_view_types">list</field>
+    </record>
+
+    <!-- Menú en Contabilidad -->
+    <menuitem id="menu_account_chart_export_sat"
+              name="Exportar Plan de Cuentas SAT"
+              parent="account.menu_finance"
+              action="action_account_chart_export_wizard"
+              sequence="100"/>
+</odoo>
