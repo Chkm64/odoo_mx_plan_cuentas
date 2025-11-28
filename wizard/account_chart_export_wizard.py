@@ -73,76 +73,79 @@ class AccountChartExportWizard(models.TransientModel):
         return attachment
 
     def _generate_sat_xml(self, accounts):
-        """Genera el XML en formato SAT"""
+        """Genera el XML en formato SAT 1.1"""
+        # Namespaces
+        ns = 'www.sat.gob.mx/esquemas/ContabilidadE/1_1/CatalogoCuentas'
+        xsi = 'http://www.w3.org/2001/XMLSchema-instance'
+        schemaLocation = 'www.sat.gob.mx/esquemas/ContabilidadE/1_1/CatalogoCuentas http://www.sat.gob.mx/esquemas/ContabilidadE/1_1/CatalogoCuentas/CatalogoCuentas_1_1.xsd'
+
+        try:
+            ET.register_namespace('catalogocuentas', ns)
+            ET.register_namespace('xsi', xsi)
+        except AttributeError:
+            # En algunas versiones de python/ElementTree esto podría fallar o no ser necesario
+            pass
+
         # Crear el elemento raíz
-        root = ET.Element('Catalogo')
-        root.set('xmlns:xsi', 'http://www.w3.org/2001/XMLSchema-instance')
-        root.set('xsi:noNamespaceSchemaLocation', 'http://www.sat.gob.mx/esquemas/ContabilidadE/1_3/CatalogoCuentas/CatalogoCuentas_1_3.xsd')
-        root.set('Version', '1.3')
+        root = ET.Element(f'{{{ns}}}Catalogo')
+        root.set(f'{{{xsi}}}schemaLocation', schemaLocation)
+        root.set('Version', '1.1')
+        
         rfc_clean = self.company_id.vat.replace('-', '').replace(' ', '').upper()
         root.set('RFC', rfc_clean)
         root.set('Mes', self.period_month)
         root.set('Anio', str(self.period_year))
         
-        # Agregar información de la empresa
-        empresa = ET.SubElement(root, 'Ctas')
-        
         # Procesar cada cuenta
         for account in accounts:
-            cuenta = ET.SubElement(empresa, 'Cta')
+            # Preparar atributos
+            cta_attribs = {}
             
-            # Código de la cuenta (requerido)
-            cod_agrup = ET.SubElement(cuenta, 'CodAgrup')
-            cod_agrup.text = account.code or ''
+            # CodAgrup (Requerido): Código agrupador del SAT
+            # Obtenido del grupo de cuenta (code_prefix_start) según requerimiento
+            if account.group_id and account.group_id.code_prefix_start:
+                cta_attribs['CodAgrup'] = account.group_id.code_prefix_start
+            else:
+                cta_attribs['CodAgrup'] = account.code or ''
             
-            # Número de cuenta (requerido)
-            num_cta = ET.SubElement(cuenta, 'NumCta')
-            num_cta.text = account.code or ''
+            # NumCta (Requerido): Número de cuenta en la contabilidad de la empresa
+            cta_attribs['NumCta'] = account.code or ''
             
-            # Descripción de la cuenta (requerido)
-            des_cta = ET.SubElement(cuenta, 'DesCta')
-            des_cta.text = account.name or ''
+            # Desc (Requerido): Descripción de la cuenta
+            cta_attribs['Desc'] = account.name or ''
             
-            # Nivel de la cuenta (requerido)
-            nivel = ET.SubElement(cuenta, 'Nivel')
-            # Calcular el nivel basado en la profundidad del código
-            # El nivel se calcula contando los puntos o la longitud del código
+            # SubCtaDe (Opcional): Cuenta padre
+            if account.parent_id:
+                cta_attribs['SubCtaDe'] = account.parent_id.code or ''
+            
+            # Nivel (Requerido)
             if account.code:
-                # Si el código tiene puntos, contar los segmentos
                 if '.' in account.code:
                     nivel_value = len(account.code.split('.'))
                 else:
-                    # Si no tiene puntos, el nivel es 1
                     nivel_value = 1
             else:
                 nivel_value = 1
-            nivel.text = str(nivel_value)
+            cta_attribs['Nivel'] = str(nivel_value)
             
-            # Naturaleza de la cuenta (requerido)
-            # D = Deudora, A = Acreedora
-            naturaleza = ET.SubElement(cuenta, 'Natur')
+            # Natur (Requerido): Naturaleza de la cuenta (D/A)
             if account.account_type:
-                # Mapear tipos de cuenta de Odoo a naturaleza SAT
-                # Deudoras: Activos, Gastos
                 if account.account_type in ['asset_receivable', 'asset_cash', 'asset_current', 
                                            'asset_non_current', 'asset_prepayments', 'asset_fixed',
                                            'expense']:
-                    naturaleza.text = 'D'  # Deudora
-                # Acreedoras: Pasivos, Capital, Ingresos
+                    naturaleza_value = 'D'
                 elif account.account_type in ['liability_payable', 'liability_credit_card',
                                              'liability_current', 'liability_non_current',
                                              'equity', 'equity_unaffected', 'income']:
-                    naturaleza.text = 'A'  # Acreedora
+                    naturaleza_value = 'A'
                 else:
-                    # Por defecto Deudora para cuentas sin tipo definido
-                    naturaleza.text = 'D'
+                    naturaleza_value = 'D'
             else:
-                naturaleza.text = 'D'
+                naturaleza_value = 'D'
+            cta_attribs['Natur'] = naturaleza_value
             
-            # Subcuenta de (opcional, solo si tiene cuenta padre)
-            if account.parent_id:
-                sub_cta_de = ET.SubElement(cuenta, 'SubCtaDe')
-                sub_cta_de.text = account.parent_id.code or ''
+            # Crear elemento Ctas (Nota: En SAT 1.1, Ctas es el elemento de la cuenta, hijo directo de Catalogo)
+            ET.SubElement(root, f'{{{ns}}}Ctas', cta_attribs)
         
         # Convertir a string XML con formato
         xml_string = ET.tostring(root, encoding='utf-8', method='xml')
@@ -156,12 +159,8 @@ class AccountChartExportWizard(models.TransientModel):
         if isinstance(formatted_xml, bytes):
             formatted_xml = formatted_xml.decode('utf-8')
         
-        # Limpiar líneas vacías adicionales que minidom agrega
+        # Limpiar líneas vacías adicionales
         lines = [line for line in formatted_xml.split('\n') if line.strip()]
         formatted_xml = '\n'.join(lines)
-        
-        # Asegurar que tenga la declaración XML
-        if not formatted_xml.strip().startswith('<?xml'):
-            formatted_xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + formatted_xml
         
         return formatted_xml
