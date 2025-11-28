@@ -73,11 +73,11 @@ class AccountChartExportWizard(models.TransientModel):
         return attachment
 
     def _generate_sat_xml(self, accounts):
-        """Genera el XML en formato SAT 1.1"""
+        """Genera el XML en formato SAT 1.3"""
         # Namespaces
-        ns = 'www.sat.gob.mx/esquemas/ContabilidadE/1_1/CatalogoCuentas'
+        ns = 'http://www.sat.gob.mx/esquemas/ContabilidadE/1_3/CatalogoCuentas'
         xsi = 'http://www.w3.org/2001/XMLSchema-instance'
-        schemaLocation = 'www.sat.gob.mx/esquemas/ContabilidadE/1_1/CatalogoCuentas http://www.sat.gob.mx/esquemas/ContabilidadE/1_1/CatalogoCuentas/CatalogoCuentas_1_1.xsd'
+        schemaLocation = 'http://www.sat.gob.mx/esquemas/ContabilidadE/1_3/CatalogoCuentas http://www.sat.gob.mx/esquemas/ContabilidadE/1_3/CatalogoCuentas/CatalogoCuentas_1_3.xsd'
 
         try:
             ET.register_namespace('catalogocuentas', ns)
@@ -89,7 +89,7 @@ class AccountChartExportWizard(models.TransientModel):
         # Crear el elemento raíz
         root = ET.Element(f'{{{ns}}}Catalogo')
         root.set(f'{{{xsi}}}schemaLocation', schemaLocation)
-        root.set('Version', '1.1')
+        root.set('Version', '1.3')
         
         rfc_clean = self.company_id.vat.replace('-', '').replace(' ', '').upper()
         root.set('RFC', rfc_clean)
@@ -144,7 +144,7 @@ class AccountChartExportWizard(models.TransientModel):
                 naturaleza_value = 'D'
             cta_attribs['Natur'] = naturaleza_value
             
-            # Crear elemento Ctas (Nota: En SAT 1.1, Ctas es el elemento de la cuenta, hijo directo de Catalogo)
+            # Crear elemento Ctas (Nota: En SAT 1.3, Ctas es el elemento de la cuenta, hijo directo de Catalogo)
             ET.SubElement(root, f'{{{ns}}}Ctas', cta_attribs)
         
         # Convertir a string XML con formato
